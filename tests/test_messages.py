@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
@@ -92,3 +94,155 @@ def test_check_grant(claims, reason):
 )
 def test_audit_id_forms_match_the_rule(audit_id):
     assert messages.AUDIT_ID_RE.fullmatch(audit_id)
+
+
+# --- requests and answers ------------------------------------------------------------
+
+REPO_KEY = Ed25519PrivateKey.generate()
+ENCRES_KEY = Ed25519PrivateKey.generate()
+REPO = "https://repository.test"
+ENCRES = "https://encres.test"
+TRUST_REPO = {"repo-1": REPO_KEY.public_key()}
+TRUST_ENCRES = {"encres-1": ENCRES_KEY.public_key()}
+
+
+def request(**claims):
+    return messages.sign_request(
+        REPO_KEY, "repo-1", typ=messages.CHECK_REQUEST, issuer=REPO, audience=ENCRES, ttl=60, claims=claims
+    )
+
+
+def answer(req: str, **claims):
+    return messages.sign_answer(
+        ENCRES_KEY,
+        "encres-1",
+        typ=messages.CHECK_RESULT,
+        issuer=ENCRES,
+        audience=REPO,
+        ttl=60,
+        req=req,
+        claims=claims,
+    )
+
+
+def test_request_and_answer_round_trip():
+    """A request gets a new jti; the answer quotes it, and both sides check who sent what to whom."""
+    token, jti = request(rid="chk:f-1")
+    claims = messages.verify_request(token, TRUST_REPO, typ=messages.CHECK_REQUEST, issuer=REPO, audience=ENCRES)
+    assert claims["rid"] == "chk:f-1"
+    assert claims["jti"] == jti
+    assert claims["exp"] == claims["iat"] + 60
+    reply = answer(claims["jti"], status="valid")
+    result = messages.verify_answer(
+        reply, TRUST_ENCRES, typ=messages.CHECK_RESULT, issuer=ENCRES, audience=REPO, req=jti
+    )
+    assert result["status"] == "valid"
+    assert result["req"] == jti
+
+
+def test_new_jti_per_request():
+    assert request()[1] != request()[1]
+
+
+def test_message_fields_cant_override_the_standard_claims():
+    """A message's own fields never replace iss, aud, exp, jti or req."""
+    token, jti = request(iss="https://evil.test", aud="https://other.test", exp=2**40, jti="mine")
+    claims = messages.verify_request(token, TRUST_REPO, typ=messages.CHECK_REQUEST, issuer=REPO, audience=ENCRES)
+    assert (claims["iss"], claims["aud"], claims["jti"]) == (REPO, ENCRES, jti)
+    assert claims["exp"] < 2**40
+    reply = messages.sign_answer(
+        ENCRES_KEY,
+        "encres-1",
+        typ=messages.CHECK_RESULT,
+        issuer=ENCRES,
+        audience=REPO,
+        ttl=60,
+        req="the-real-jti",
+        claims={"req": "another"},
+    )
+    assert messages.verify_answer(
+        reply, TRUST_ENCRES, typ=messages.CHECK_RESULT, issuer=ENCRES, audience=REPO, req="the-real-jti"
+    )
+
+
+def test_request_refusals():
+    token, _ = request()
+    with pytest.raises(jws.JWSError, match=r"^wrong issuer$"):
+        messages.verify_request(token, TRUST_REPO, typ=messages.CHECK_REQUEST, issuer=ENCRES, audience=ENCRES)
+    now = int(time.time())
+    no_jti = jws.sign(REPO_KEY, "repo-1", {"iss": REPO, "aud": ENCRES, "exp": now + 60}, typ=messages.CHECK_REQUEST)
+    with pytest.raises(jws.JWSError, match=r"^missing claim$"):
+        messages.verify_request(no_jti, TRUST_REPO, typ=messages.CHECK_REQUEST, issuer=REPO, audience=ENCRES)
+    with pytest.raises(jws.JWSError, match=r"^wrong type$"):  # jws.verify's checks come first
+        messages.verify_request(token, TRUST_REPO, typ=messages.RESOLVE_REQUEST, issuer=REPO, audience=ENCRES)
+
+
+def test_answer_refusals():
+    """An answer to another request, or from someone else, is refused."""
+    _, jti = request()
+    _, other_jti = request()
+    old = answer(other_jti)
+    with pytest.raises(jws.JWSError, match=r"^not the answer to our request$"):
+        messages.verify_answer(old, TRUST_ENCRES, typ=messages.CHECK_RESULT, issuer=ENCRES, audience=REPO, req=jti)
+    with pytest.raises(jws.JWSError, match=r"^wrong issuer$"):
+        messages.verify_answer(
+            answer(jti), TRUST_ENCRES, typ=messages.CHECK_RESULT, issuer=REPO, audience=REPO, req=jti
+        )
+
+
+# --- downloads -----------------------------------------------------------------------
+
+
+def test_download_codes():
+    codes = {messages.new_download_code() for _ in range(100)}
+    assert len(codes) == 100
+    assert all(messages.DOWNLOAD_CODE_RE.fullmatch(c) for c in codes)
+    assert not messages.DOWNLOAD_CODE_RE.fullmatch("A" * 42)
+    assert not messages.DOWNLOAD_CODE_RE.fullmatch("A" * 42 + "=")
+
+
+@pytest.mark.parametrize(
+    ("headers", "speculative"),
+    [
+        ({"Sec-Purpose": "prefetch;prerender"}, True),
+        ({"Sec-Purpose": "Prefetch"}, True),
+        ({"Purpose": "prefetch"}, True),
+        ({"X-Purpose": "preview"}, True),
+        ({"X-Moz": "prefetch"}, True),
+        ({}, False),
+        ({"Purpose": "navigate"}, False),
+    ],
+)
+def test_is_speculative(headers, speculative):
+    """Works with any header lookup: a dict here, werkzeug's headers or a WSGI environ in the parts."""
+    assert messages.is_speculative(headers.get) is speculative
+    environ = {"HTTP_" + k.upper().replace("-", "_"): v for k, v in headers.items()}
+    assert messages.is_speculative(lambda name: environ.get("HTTP_" + name.upper().replace("-", "_"))) is speculative
+
+
+# --- X25519 points --------------------------------------------------------------------
+
+# the points of small order on Curve25519 (and their non-canonical encodings)
+LOW_ORDER = [
+    bytes(32),
+    (1).to_bytes(32, "little"),
+    bytes.fromhex("e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800"),
+    bytes.fromhex("5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157"),
+    bytes.fromhex("ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"),
+    bytes.fromhex("edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"),
+    bytes.fromhex("eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"),
+]
+
+
+@pytest.mark.parametrize("point", LOW_ORDER)
+def test_low_order_points(point):
+    assert messages.is_low_order(point)
+
+
+def test_ordinary_points():
+    assert not any(messages.is_low_order(bytes.fromhex(point())) for _ in range(20))
+
+
+def test_low_order_needs_32_bytes():
+    with pytest.raises(ValueError, match="32 bytes"):
+        messages.is_low_order(b"x" * 31)
