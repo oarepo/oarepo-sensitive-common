@@ -7,7 +7,7 @@ gateway (`oarepo-c4gh-hsm-gateway`).
 | Module | Contents |
 |---|---|
 | `jws` | `sign()` and `verify()`: every signed token, EdDSA compact JWS on PyJWT, with the shared rules (size cap, header fields, `typ`, `kid`, `aud`, `exp`, clock allowance) and fixed, loggable refusal reasons |
-| `messages` | the format between the parts: message types (`typ`), audit ids, key-use grants (`grant_claims()`, `check_grant()`) |
+| `messages` | the format between the parts: message types (`typ`), audit ids, key-use grants (`grant_claims()`, `check_grant()`), requests and their answers (`sign_request()`, `verify_request()`, `sign_answer()`, `verify_answer()`: `iss`, `aud`, `jti` / `req`), download codes and speculative requests (`new_download_code()`, `DOWNLOAD_CODE_RE`, `is_speculative()`), the Crypt4GH header limits (`C4GH_MAX_*`), and `is_low_order()` for X25519 points |
 | `config` | `Table` (one TOML table, unknown settings refused, errors naming the setting), `check_issuer_audience()`, `KEY_ID_RE`, Ed25519 PEM key files |
 
 Dependencies: `cryptography` and `PyJWT` only, so the HSM gateway stays minimal.
