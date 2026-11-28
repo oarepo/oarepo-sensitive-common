@@ -3,9 +3,9 @@
 
 """Common tasks which the repository, the ENCRES (re-encryption service) and the HSM gateway must do the same way.
 
-- :mod:`.jws`: signing and checking every signed token (EdDSA compact JWS);
-- :mod:`.messages`: the format the parts agree on (types, audit ids, grants);
-- :mod:`.config`: configuration helpers (TOML tables, identities, key files).
+- [`jws`][oarepo_sensitive_common.jws]: signing and checking every signed token (EdDSA compact JWS);
+- [`messages`][oarepo_sensitive_common.messages]: the format the parts agree on (types, audit ids, grants);
+- [`config`][oarepo_sensitive_common.config]: configuration helpers (TOML tables, identities, key files).
 
 The three parts are separate services: the repository (an Invenio extension)
 keeps the files and decides who may read them; the ENCRES re-encrypts the

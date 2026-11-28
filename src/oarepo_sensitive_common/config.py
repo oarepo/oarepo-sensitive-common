@@ -161,7 +161,10 @@ class Table:
         return Path(value)
 
     def issuer_audience(self, key: str) -> str:
-        """Return an ``iss`` / ``aud`` value (:func:`check_issuer_audience`)."""
+        """Return an ``iss`` / ``aud`` value.
+
+        The rules are those of [`check_issuer_audience`][oarepo_sensitive_common.config.check_issuer_audience].
+        """
         value = self.text(key)
         try:
             return check_issuer_audience(value)
@@ -178,7 +181,11 @@ class Table:
         return value
 
     def key_file[T](self, key: str, load: Callable[[Path, str], T]) -> T:
-        """Read the key file named by ``key`` with ``load`` (e.g. :func:`ed25519_public_file`)."""
+        """Read the key file named by ``key`` with ``load``.
+
+        ``load`` reads one kind of key file, e.g.
+        [`ed25519_public_file`][oarepo_sensitive_common.config.ed25519_public_file].
+        """
         return load(self.path(key), self.name(key))
 
 

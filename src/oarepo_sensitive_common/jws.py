@@ -5,7 +5,7 @@
 
 Every token between the parts is signed by its sender with an Ed25519 key and
 checked by its receiver: key-use grants (repository -> HSM gateway) and the
-messages between the repository and the ENCRES (see :mod:`.messages`).
+messages between the repository and the ENCRES (see [`messages`][oarepo_sensitive_common.messages]).
 
 PyJWT does the encoding, the signature, ``alg``, ``aud`` (exact match),
 ``exp``, ``iat`` and ``nbf``. On top of it, the rules all parts share:
@@ -20,7 +20,7 @@ PyJWT does the encoding, the signature, ``alg``, ``aud`` (exact match),
 - ``exp`` and ``aud`` required, ``aud`` a single string equal to the receiver's
   identity, and 30 s allowance for clock differences between the parts.
 
-A refusal raises :class:`JWSError`. Its message is one of a fixed set of short
+A refusal raises [`JWSError`][oarepo_sensitive_common.jws.JWSError]. Its message is one of a fixed set of short
 reasons, safe to log: it never contains the token.
 """
 
@@ -71,7 +71,9 @@ def verify(
     audience: str,
     max_size: int = MAX_MESSAGE,
 ) -> dict[str, Any]:
-    """Return the claims of ``token`` if it is acceptable, else raise :class:`JWSError`.
+    """Return the claims of ``token`` if it is acceptable.
+
+    Otherwise raise [`JWSError`][oarepo_sensitive_common.jws.JWSError], with the reason.
 
     ``trusted``: kid -> public key, the keys the sender may sign with (two during a rotation).
     """
