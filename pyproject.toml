@@ -1,0 +1,37 @@
+[project]
+name = "oarepo-sensitive-common"
+version = "0.1.0"
+description = "What the sensitive-data parts must do the same way: signed messages, their format, configuration helpers"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "CESNET z.s.p.o." }]
+requires-python = ">=3.14"
+# Only these: the HSM gateway, the most sensitive part, depends on this package and stays minimal.
+dependencies = [
+    "cryptography>=44",
+    "pyjwt>=2.10,<3",
+]
+
+[project.optional-dependencies]
+tests = [
+    "pytest>=8",
+]
+# Only feeds the CI matrix of the shared oarepo workflows: oarepo-cli needs an
+# OARepo version to work with, and finds it in an "oarepo" requirement. This
+# package doesn't use OARepo, and ./run.sh never installs this extra (it
+# installs only "dev", "tests" and "oarepo<N>"). Drop it once oarepo-cli
+# supports libraries without OARepo.
+oarepo-ci = [
+    "oarepo>=14,<15",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/oarepo_sensitive_common"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

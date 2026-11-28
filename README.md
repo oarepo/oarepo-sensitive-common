@@ -1,0 +1,91 @@
+# oarepo-sensitive-common
+
+What the three parts of sensitive-data support must do the same way: the
+repository (`oarepo-sensitive-data`), the ENCRES (`oarepo-encres`) and the HSM
+gateway (`oarepo-c4gh-hsm-gateway`).
+
+| Module | Contents |
+|---|---|
+| `jws` | `sign()` and `verify()`: every signed token, EdDSA compact JWS on PyJWT, with the shared rules (size cap, header fields, `typ`, `kid`, `aud`, `exp`, clock allowance) and fixed, loggable refusal reasons |
+| `messages` | the format between the parts: message types (`typ`), audit ids, key-use grants (`grant_claims()`, `check_grant()`) |
+| `config` | `Table` (one TOML table, unknown settings refused, errors naming the setting), `check_issuer_audience()`, `KEY_ID_RE`, Ed25519 PEM key files |
+
+Dependencies: `cryptography` and `PyJWT` only, so the HSM gateway stays minimal.
+
+## Concepts
+
+**The parts.** Sensitive files are stored encrypted with Crypt4GH, for the
+repository's key.
+
+- The **repository** (an Invenio extension) stores the files and decides who
+  may read them.
+- The **ENCRES** (encryption and re-encryption service) checks each upload
+  (that it decrypts with the repository's key) and rebuilds a file's Crypt4GH
+  header for each requester. The data blocks stay as they are: the requester
+  downloads them from storage directly.
+- The **HSM gateway** holds the repository's private keys and does only one
+  thing with them: the key agreement (ECDH) that opening a header needs.
+
+They are separate services and trust each other only through signed tokens.
+
+**Signed tokens.** Every token is a compact JWS signed with Ed25519 (`jws`), and
+each kind has its own `typ` (`messages`):
+
+| Token | From → to | `typ` |
+|---|---|---|
+| Key-use grant | repository → HSM gateway (carried by the ENCRES) | `hsm-grant+jwt` |
+| Check request / result | repository → ENCRES / ENCRES → repository | `encres-check+jwt` / `encres-check-result+jwt` |
+| Resolve request / resolution | ENCRES → repository / repository → ENCRES | `encres-resolve+jwt` / `encres-resolution+jwt` |
+
+A receiver trusts a fixed set of the sender's public keys, chosen by `kid`;
+two are configured while a key is being replaced.
+
+**Key-use grants.** The HSM gateway does an ECDH only with a grant: a token from
+the repository that names one operation (`rid`, its audit id) and the writer
+points (`pts`) of the one file it is for, valid for a few minutes. So a
+compromised ENCRES can't open the headers of other files. `grant_claims()`
+builds one; `check_grant()` checks a verified one against the request.
+
+**Audit ids** name one operation in the logs of all three parts:
+`chk:<file id>` for an integrity check, `dl:<ticket id>` for a download,
+`encres:public-key` for reading a key's public key. The ENCRES sends it to the
+HSM gateway as `X-Request-Id`, and the grant must carry the same one.
+
+**Identities** (`iss`, `aud`) are https URLs, one per part and instance, e.g.
+`https://encres.example.org`. They are compared as exact strings, so
+`check_issuer_audience()` accepts one spelling only: lowercase, no trailing
+slash, query, fragment or user. A URL here names a party; nothing is fetched
+from it.
+
+**Key files.** Key material is only ever in files that a configuration names,
+never pasted into it. Ed25519 keys are PEM files, as `openssl genpkey` and
+`openssl pkey -pubout` write them.
+
+**Versions.** The parts are deployed separately, so this package's version
+says which of them understand each other. A change to `jws` or `messages`
+changes the format between the parts: a new minor version, and all three are
+updated together. An incompatible change is a new major version.
+
+## Develop
+
+The same tooling as the other oarepo libraries (`run.sh`, which wraps `oarepo-cli library`):
+
+```sh
+./run.sh venv                    # .venv with the "tests" extra
+./run.sh test --skip-services    # no services needed
+./run.sh lint                    # ruff (fix), ty, license headers; ./run.sh check doesn't fix
+./run.sh docs                    # API documentation into build/docs
+```
+
+Keys in the tests are generated per run and deleted with their test.
+
+## Release
+
+As for the other oarepo libraries: the workflows in `.github/workflows` call the
+shared ones in `oarepo/oarepo`. Publishing a GitHub release `vX.Y.Z` runs the
+tests and lint, writes the version into `pyproject.toml` and commits it, builds
+the package and uploads it to PyPI. A new major version is refused there: change
+it in `pyproject.toml` first.
+
+The `oarepo-ci` extra in `pyproject.toml` only gives the shared workflows an
+OARepo version for their matrix; it is never installed.
