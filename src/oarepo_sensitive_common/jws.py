@@ -77,6 +77,22 @@ def verify(
 
     ``trusted``: kid -> public key, the keys the sender may sign with (two during a rotation).
     """
+    return verify_kid(token, trusted, typ=typ, audience=audience, max_size=max_size)[0]
+
+
+def verify_kid(
+    token: str,
+    trusted: Mapping[str, Ed25519PublicKey],
+    *,
+    typ: str,
+    audience: str,
+    max_size: int = MAX_MESSAGE,
+) -> tuple[dict[str, Any], str]:
+    """Like [`verify`][oarepo_sensitive_common.jws.verify], but also return the ``kid`` that signed ``token``.
+
+    For a receiver that reports which key accepted a token; the header is read
+    once, not twice.
+    """
     if not isinstance(token, str):
         raise JWSError("malformed")
     if len(token) > max_size:
@@ -93,9 +109,9 @@ def verify(
             raise JWSError("wrong type")
         kid = header.get("kid")
         key = trusted.get(kid) if isinstance(kid, str) else None
-        if key is None:
+        if key is None or not isinstance(kid, str):
             raise JWSError("unknown signing key")
-        return jwt.decode(
+        claims = jwt.decode(
             token,
             key,
             algorithms=["EdDSA"],
@@ -106,3 +122,4 @@ def verify(
     except jwt.PyJWTError as e:
         reason = next(r for cls, r in _REASONS if isinstance(e, cls))
         raise JWSError(reason) from None
+    return claims, kid

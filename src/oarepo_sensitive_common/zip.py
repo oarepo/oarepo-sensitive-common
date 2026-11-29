@@ -1,9 +1,15 @@
 # SPDX-FileCopyrightText: 2026 CESNET z.s.p.o.
 # SPDX-License-Identifier: MIT
 
-"""The limits on a ZIP uploaded for conversion to Crypt4GH.
+"""What both sides of a ZIP conversion must agree on: the limits, the format's rules, and the output's size bound.
 
-The repository applies them when it inspects an upload (its central directory
+The conversion: a depositor who can't produce Crypt4GH uploads a password-protected
+ZIP (AES or legacy ZipCrypto). The repository inspects its central directory
+without the password; only the ENCRES may hold the password and see the plaintext,
+so it decrypts the entries and writes them as a plain ZIP, encrypted as Crypt4GH
+for the repository's key.
+
+The repository applies the limits when it inspects an upload (its central directory
 only, no password needed); the ENCRES applies them again while converting it,
 since it decompresses each entry to compute a CRC. Both sides read them from
 here, so neither is stricter and a ZIP accepted at upload always converts.
@@ -14,10 +20,23 @@ millions of entries, a legacy ZipCrypto file that CPython decrypts a few MB/s.
 Invenio's own limits are for previews (``RECORDS_RESOURCES_ZIP_MAX_*``) and are
 not used for sensitive ZIPs.
 
+The names the converted ZIP will hold and the size of the Crypt4GH file a
+conversion writes are shared too: the repository refuses unsafe names and
+pre-signs the parts for the bound, the ENCRES writes the names and must stay
+within the bound.
+
 The values are the first guess, adjusted after real deposits.
 """
 
 from __future__ import annotations
+
+from pathlib import PureWindowsPath
+from typing import TYPE_CHECKING
+
+from .c4gh import MAC, NONCE, SEGMENT
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 # Entries in a ZIP, counted from the central directory.
 ZIP_MAX_ENTRIES = 10_000
@@ -39,3 +58,66 @@ ZIP_MAX_CENTRAL_DIRECTORY = 16 << 20
 # decrypts ZipCrypto in pure Python at a few MB/s, so a larger one is refused with the
 # reason rather than timed out.
 ZIP_ZIPCRYPTO_MAX = 2 << 30
+
+# --- the format's flags and methods --------------------------------------------------
+# Both sides read the same central directory: the repository to decide whether it accepts
+# the upload, the ENCRES to check that what it reads forward is what the repository saw.
+
+ENCRYPTED_FLAG = 0x1  # set for an AES and a ZipCrypto entry alike
+UTF8_FLAG = 0x800  # bit 11: the raw name is UTF-8, otherwise cp437
+AES_METHOD = 99  # the entry's method; the real one is in the 0x9901 extra field
+CONVERTIBLE_METHODS = frozenset({0, 8, 9, 12})
+"""Stored, deflate, Deflate64 and bzip2: what the ENCRES's ``stream-unzip`` reads."""
+
+UNIX_SYSTEM = 3  # "made by" system whose external attributes hold a Unix mode (symlinks, modes)
+
+
+def name_problem(name: str) -> str | None:
+    """Return why ``name`` would write outside the directory the ZIP is unzipped into, or None.
+
+    The converted, plain ZIP is unzipped by people later, on any operating system.
+    The repository refuses such a name at inspection; the ENCRES checks the names
+    it writes again, as a second line of defence.
+    """
+    if "\x00" in name:
+        return "entry names must not contain a NUL byte"
+    normalized = name.replace("\\", "/")
+    if normalized.startswith("/") or ".." in normalized.split("/"):
+        return "entry names must be relative and must not contain '..'"
+    if PureWindowsPath(normalized).drive:
+        return "entry names must not start with a drive letter"
+    return None
+
+
+# --- the conversion's output size -----------------------------------------------------
+# The repository pre-signs the parts for this bound before the ENCRES starts writing, so
+# the conversion must stay within it. The ENCRES recompresses every entry with deflate,
+# which makes at most zlib's compressBound of its uncompressed size. The plain ZIP's
+# local headers repeat every name, so twice the central directory, plus the fixed parts of
+# a local header (30), a data descriptor (24), a central record (46) and their ZIP64
+# fields (20 + 28, within the 100 and the doubled directory), and the end records
+# (ZIP64's 76 and the plain 22) cover the rest. The Crypt4GH writer adds its header and
+# one nonce and MAC per segment.
+
+SEGMENT_OVERHEAD = NONCE + MAC
+C4GH_HEADER_BOUND = 1024  # one writer key and a margin
+ZIP_ENTRY_OVERHEAD = 100
+ZIP_END_BOUND = 98  # the ZIP64 end records and the end record
+
+
+def deflate_bound(size: int) -> int:
+    """Return zlib's ``compressBound``: the most deflate can make of ``size`` bytes."""
+    return size + (size >> 12) + (size >> 14) + (size >> 25) + 13
+
+
+def conversion_size_bound(entry_sizes: Iterable[int], directory_size: int) -> int:
+    """Return an upper bound of the Crypt4GH file a conversion writes, in bytes.
+
+    ``entry_sizes`` are the entries' uncompressed sizes and ``directory_size``
+    the central directory's length, both as the repository read them at
+    inspection.
+    """
+    sizes = list(entry_sizes)
+    data = sum(deflate_bound(size) for size in sizes)
+    plain = data + 2 * directory_size + ZIP_ENTRY_OVERHEAD * len(sizes) + ZIP_END_BOUND
+    return C4GH_HEADER_BOUND + plain + SEGMENT_OVERHEAD * (plain // SEGMENT + 1)

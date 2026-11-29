@@ -4,8 +4,12 @@
 """Common tasks which the repository, the ENCRES (re-encryption service) and the HSM gateway must do the same way.
 
 - [`jws`][oarepo_sensitive_common.jws]: signing and checking every signed token (EdDSA compact JWS);
-- [`messages`][oarepo_sensitive_common.messages]: the format the parts agree on (types, audit ids, grants);
-- [`zip`][oarepo_sensitive_common.zip]: the limits on an uploaded ZIP, the same at inspection and at conversion;
+- [`messages`][oarepo_sensitive_common.messages]: the format the parts agree on (types, audit ids, grants,
+  codes, requests and answers);
+- [`zip`][oarepo_sensitive_common.zip]: what both sides of a ZIP conversion must agree on (limits, entry
+  rules, the output's size bound);
+- [`c4gh`][oarepo_sensitive_common.c4gh]: the Crypt4GH container's fixed sizes, which both sides count in;
+- [`http`][oarepo_sensitive_common.http]: outgoing HTTP that never follows a redirect;
 - [`config`][oarepo_sensitive_common.config]: configuration helpers (TOML tables, identities, key files).
 
 The three parts are separate services: the repository (an Invenio extension)
