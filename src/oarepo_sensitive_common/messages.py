@@ -3,10 +3,19 @@
 
 """The format the parts agree on: message types, audit ids, and key-use grants.
 
-The repository and the ENCRES exchange signed messages (an integrity check of
-an upload and its result; resolving a download code and the answer), and the
-repository issues key-use grants that the ENCRES passes on to the HSM gateway.
-Each kind of token has its own ``typ``, below.
+The repository and the ENCRES exchange signed messages: an integrity check of an
+upload and its result; resolving a download code and the answer; and the four of a
+ZIP conversion. The repository issues key-use grants that the ENCRES passes on to
+the HSM gateway. Each kind of token has its own ``typ``, below.
+
+**The conversion.** A depositor who can't produce Crypt4GH may upload a
+password-protected ZIP. The repository inspects it without the password, but only
+the ENCRES may see the plaintext, so the browser takes the password straight to
+the ENCRES, with a single-use password code. The ENCRES uses the code up with the
+repository (``CONVERT_RESOLVE_REQUEST``, answered by ``CONVERSION``), decrypts the
+ZIP, encrypts the entries as Crypt4GH for the repository's key, asks for more part
+URLs while it uploads the result (``CONVERT_PARTS_REQUEST``, answered by
+``CONVERT_PARTS``), and reports the outcome (``CONVERT_RESULT``).
 
 Every message is a request or the answer to one. A request carries a new
 ``jti``; its answer quotes it as ``req``, so an old answer can't be passed off
@@ -23,6 +32,7 @@ are updated to it together. An incompatible change is a new major version.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import secrets
 import time
@@ -33,7 +43,7 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X
 from . import jws
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
@@ -63,12 +73,17 @@ DOWNLOAD_AUDIT_PREFIX = "dl:"  # dl:<ticket id>, a download
 CONVERT_AUDIT_PREFIX = "cnv:"  # cnv:<file id>, the conversion of an encrypted ZIP
 PUBLIC_KEY_AUDIT_ID = "encres:public-key"  # reading a key's public key (needs no grant)
 
-# --- downloads ------------------------------------------------------------------------
+# --- single-use codes ----------------------------------------------------------------
 # A download starts with a single-use code: the repository makes it, the browser
 # carries it to the ENCRES (``GET /d/<code>``), and the ENCRES sends it back to the
 # repository to resolve. A request the browser makes on its own (prefetch, prerender,
 # link previews) would use the code up before the user asked for anything, so both
 # the repository and the ENCRES refuse those before anything else.
+#
+# A password code, which starts a ZIP conversion, has the same shape and the same
+# rules: the repository issues it for one file and one user, the browser carries it
+# to the ENCRES (``/p/<code>``), and the ENCRES resolves it with the repository. Both
+# kinds are 256 random bits, so ``DOWNLOAD_CODE_RE`` matches either.
 
 DOWNLOAD_CODE_RE = re.compile(r"[A-Za-z0-9_-]{43}")  # 32 random bytes, base64url without padding
 
@@ -82,7 +97,13 @@ SPECULATIVE_HEADERS = (
 
 
 def new_download_code() -> str:
-    """Return a new download code: 32 random bytes, 43 base64url characters."""
+    """Return a new single-use code (a download's, or a ZIP conversion's password code).
+
+    256 random bits in 43 base64url characters, matched by ``DOWNLOAD_CODE_RE``.
+    The code is a bearer token: whoever has it can use it once, so it is never
+    logged, and only a hash of it (or a value encrypted under a key derived from
+    it) is stored.
+    """
     return secrets.token_urlsafe(32)
 
 
@@ -272,3 +293,24 @@ def verify_answer(  # noqa: PLR0913 - keyword-only: from whom, for whom, to what
     if claims.get("req") != req:
         raise jws.JWSError("not the answer to our request")
     return claims
+
+
+# --- the conversion's result ---------------------------------------------------------
+#
+# The result of a conversion must carry enough for the repository to complete the upload
+# of the converted file, but a signed message is capped at 16 KiB (jws.MAX_MESSAGE): the
+# ETags of about 250 parts fill it, i.e. a file of about 1.2 GB. So the result carries a
+# digest of them instead, and the repository lists the parts from S3 and computes the
+# same one.
+
+
+def parts_digest(parts: Iterable[tuple[int, str]]) -> str:
+    """Return the SHA-256 (hex) of ``(number, ETag)`` pairs, in order.
+
+    One ``<number>:<ETag>`` line per part, the ETag without its quotes, joined
+    with newlines, UTF-8. The ENCRES computes it from the parts it uploaded, the
+    repository from the parts S3 holds when it completes the upload; a mismatch
+    is refused (the stored file wouldn't be the one checked).
+    """
+    lines = "\n".join(f"{number}:{etag.strip('"')}" for number, etag in parts)
+    return hashlib.sha256(lines.encode()).hexdigest()

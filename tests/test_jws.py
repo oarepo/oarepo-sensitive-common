@@ -115,3 +115,12 @@ def test_reasons_never_contain_the_token():
         jws.verify(secret, TRUSTED, typ="other+jwt", audience="me")
     assert secret not in str(e.value)
     assert "do-not-log" not in str(e.value)
+
+
+def test_verify_kid_names_the_key_that_signed():
+    """A receiver that reports which key accepted a token gets it from the same parse as verify."""
+    claims, kid = jws.verify_kid(token({"x": 1}), TRUSTED, typ="t+jwt", audience="me")
+    assert claims["x"] == 1
+    assert kid == "k1"
+    with pytest.raises(jws.JWSError, match=r"^unknown signing key$"):
+        jws.verify_kid(token(kid="other"), TRUSTED, typ="t+jwt", audience="me")

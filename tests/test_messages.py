@@ -282,3 +282,10 @@ def test_ordinary_points():
 def test_low_order_needs_32_bytes():
     with pytest.raises(ValueError, match="32 bytes"):
         messages.is_low_order(b"x" * 31)
+
+
+def test_parts_digest_is_the_one_the_parts_share():
+    """One line per part, the ETag without its quotes: the ENCRES and the repository must hash alike."""
+    parts = [(1, '"9b2cf535f27731c974343645a3985328"'), (2, "e0aa021e21dddbd6d8cecec71e9cf564")]
+    assert messages.parts_digest(parts) == "89245fe161b2498bd6f82c429e0d938f9f67140310cbd7b13c6c6078a2dd51f2"
+    assert messages.parts_digest([(1, "x")]) != messages.parts_digest([(2, "x")])

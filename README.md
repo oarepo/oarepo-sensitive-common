@@ -2,13 +2,17 @@
 
 What the three parts of sensitive-data support must do the same way: the
 repository (`oarepo-sensitive-data`), the ENCRES (`oarepo-sensitive-encres`) and the HSM
-gateway (`oarepo-sensitive-c4gh-hsm`).
+gateway (`oarepo-sensitive-c4gh-hsm`). They are deployed separately, so every rule
+two of them must apply identically — how a token is signed and checked, the message
+format, and the numbers of a format both count in — lives here, once.
 
 | Module | Contents |
 |---|---|
-| `jws` | `sign()` and `verify()`: every signed token, EdDSA compact JWS on PyJWT, with the shared rules (size cap, header fields, `typ`, `kid`, `aud`, `exp`, clock allowance) and fixed, loggable refusal reasons |
-| `messages` | the format between the parts: message types (`typ`), audit ids, key-use grants (`grant_claims()`, `check_grant()`), requests and their answers (`sign_request()`, `verify_request()`, `sign_answer()`, `verify_answer()`: `iss`, `aud`, `jti` / `req`), download codes and speculative requests (`new_download_code()`, `DOWNLOAD_CODE_RE`, `is_speculative()`), the Crypt4GH header limits (`C4GH_MAX_*`), and `is_low_order()` for X25519 points |
-| `zip` | the limits both the repository and the ENCRES apply to an uploaded ZIP: entries, uncompressed size, ratio, central directory, ZipCrypto size (`ZIP_MAX_*`, `ZIP_ZIPCRYPTO_MAX`) |
+| `jws` | `sign()`, `verify()` and `verify_kid()`: every signed token, EdDSA compact JWS on PyJWT, with the shared rules (size cap, header fields, `typ`, `kid`, `aud`, `exp`, clock allowance) and fixed, loggable refusal reasons |
+| `messages` | the format between the parts: message types (`typ`), audit ids, key-use grants (`grant_claims()`, `check_grant()`), requests and their answers (`sign_request()`, `verify_request()`, `sign_answer()`, `verify_answer()`: `iss`, `aud`, `jti` / `req`), single-use codes (`new_download_code()`, `DOWNLOAD_CODE_RE`) and speculative requests (`is_speculative()`), the Crypt4GH header limits (`C4GH_MAX_*`), `parts_digest()` for a conversion's result, and `is_low_order()` for X25519 points |
+| `zip` | what both sides of a ZIP conversion must agree on: the limits (entries, uncompressed size, ratio, central directory, ZipCrypto size: `ZIP_MAX_*`, `ZIP_ZIPCRYPTO_MAX`), the format's flags and methods (`ENCRYPTED_FLAG`, `UTF8_FLAG`, `AES_METHOD`, `CONVERTIBLE_METHODS`, `UNIX_SYSTEM`), the name rules the converted ZIP must satisfy (`name_problem()`), and the conversion's output size bound (`deflate_bound()`, `conversion_size_bound()`) |
+| `c4gh` | the Crypt4GH container's fixed sizes both sides count in: `MAGIC`, `VERSION`, `PREAMBLE`, `SEGMENT`, `NONCE`, `MAC`, `KEY` |
+| `http` | `NoRedirect`: outgoing HTTP that never follows a redirect (a 3xx is an error, not a request elsewhere) |
 | `config` | `Table` (one TOML table, unknown settings refused, errors naming the setting), `check_issuer_audience()`, `KEY_ID_RE`, Ed25519 PEM key files |
 
 Dependencies: `cryptography` and `PyJWT` only, so the HSM gateway stays minimal.
@@ -38,6 +42,7 @@ each kind has its own `typ` (`messages`):
 | Check request / result | repository → ENCRES / ENCRES → repository | `encres-check+jwt` / `encres-check-result+jwt` |
 | Resolve request / resolution | ENCRES → repository / repository → ENCRES | `encres-resolve+jwt` / `encres-resolution+jwt` |
 | Convert resolve request / conversion | ENCRES → repository / repository → ENCRES | `encres-convert-resolve+jwt` / `encres-conversion+jwt` |
+| Convert parts request / answer | ENCRES → repository / repository → ENCRES | `encres-convert-parts+jwt` / `encres-convert-parts-answer+jwt` |
 | Convert result | ENCRES → repository | `encres-convert-result+jwt` |
 
 A receiver trusts a fixed set of the sender's public keys, chosen by `kid`;
@@ -48,6 +53,19 @@ the repository that names one operation (`rid`, its audit id) and the writer
 points (`pts`) of the one file it is for, valid for a few minutes. So a
 compromised ENCRES can't open the headers of other files. `grant_claims()`
 builds one; `check_grant()` checks a verified one against the request.
+
+**ZIP conversion.** A depositor who can't produce Crypt4GH may upload a
+password-protected ZIP (AES, or the legacy ZipCrypto). The repository inspects its
+central directory without the password, but only the ENCRES may see the plaintext,
+so the browser sends the password straight to the ENCRES with a single-use code.
+The ENCRES uses the code up with the repository, decrypts the entries, and writes
+them as a plain ZIP encrypted as Crypt4GH for the repository's key; the original is
+deleted. The `zip` module holds what both sides must agree on for that: the limits
+applied at inspection and again at conversion, the entry flags and methods, the
+rule for a safe entry name, and an upper bound of the output's size (the repository
+pre-signs the upload parts for it). `c4gh` holds the container's fixed sizes, and
+`messages` the digest of the uploaded parts (`parts_digest()`) that the result
+carries instead of every ETag.
 
 **Audit ids** name one operation in the logs of all three parts:
 `chk:<file id>` for an integrity check, `dl:<ticket id>` for a download,
@@ -66,9 +84,9 @@ never pasted into it. Ed25519 keys are PEM files, as `openssl genpkey` and
 `openssl pkey -pubout` write them.
 
 **Versions.** The parts are deployed separately, so this package's version
-says which of them understand each other. A change to `jws` or `messages`
-changes the format between the parts: a new minor version, and all three are
-updated together. An incompatible change is a new major version.
+says which of them understand each other. A change to `jws`, `messages`, `zip` or
+`c4gh` changes something the parts must agree on: a new minor version, and all
+three are updated together. An incompatible change is a new major version.
 
 ## Develop
 
