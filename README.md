@@ -8,6 +8,7 @@ gateway (`oarepo-sensitive-c4gh-hsm`).
 |---|---|
 | `jws` | `sign()` and `verify()`: every signed token, EdDSA compact JWS on PyJWT, with the shared rules (size cap, header fields, `typ`, `kid`, `aud`, `exp`, clock allowance) and fixed, loggable refusal reasons |
 | `messages` | the format between the parts: message types (`typ`), audit ids, key-use grants (`grant_claims()`, `check_grant()`), requests and their answers (`sign_request()`, `verify_request()`, `sign_answer()`, `verify_answer()`: `iss`, `aud`, `jti` / `req`), download codes and speculative requests (`new_download_code()`, `DOWNLOAD_CODE_RE`, `is_speculative()`), the Crypt4GH header limits (`C4GH_MAX_*`), and `is_low_order()` for X25519 points |
+| `zip` | the limits both the repository and the ENCRES apply to an uploaded ZIP: entries, uncompressed size, ratio, central directory, ZipCrypto size (`ZIP_MAX_*`, `ZIP_ZIPCRYPTO_MAX`) |
 | `config` | `Table` (one TOML table, unknown settings refused, errors naming the setting), `check_issuer_audience()`, `KEY_ID_RE`, Ed25519 PEM key files |
 
 Dependencies: `cryptography` and `PyJWT` only, so the HSM gateway stays minimal.
@@ -36,6 +37,8 @@ each kind has its own `typ` (`messages`):
 | Key-use grant | repository → HSM gateway (carried by the ENCRES) | `hsm-grant+jwt` |
 | Check request / result | repository → ENCRES / ENCRES → repository | `encres-check+jwt` / `encres-check-result+jwt` |
 | Resolve request / resolution | ENCRES → repository / repository → ENCRES | `encres-resolve+jwt` / `encres-resolution+jwt` |
+| Convert resolve request / conversion | ENCRES → repository / repository → ENCRES | `encres-convert-resolve+jwt` / `encres-conversion+jwt` |
+| Convert result | ENCRES → repository | `encres-convert-result+jwt` |
 
 A receiver trusts a fixed set of the sender's public keys, chosen by `kid`;
 two are configured while a key is being replaced.
@@ -48,6 +51,7 @@ builds one; `check_grant()` checks a verified one against the request.
 
 **Audit ids** name one operation in the logs of all three parts:
 `chk:<file id>` for an integrity check, `dl:<ticket id>` for a download,
+`cnv:<file id>` for the conversion of an encrypted ZIP,
 `encres:public-key` for reading a key's public key. The ENCRES sends it to the
 HSM gateway as `X-Request-Id`, and the grant must carry the same one.
 
