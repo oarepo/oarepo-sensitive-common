@@ -1,8 +1,8 @@
 # oarepo-sensitive-common
 
 What the three parts of sensitive-data support must do the same way: the
-repository (`oarepo-sensitive-data`), the ENCRES (`oarepo-encres`) and the HSM
-gateway (`oarepo-c4gh-hsm-gateway`).
+repository (`oarepo-sensitive-data`), the ENCRES (`oarepo-sensitive-encres`) and the HSM
+gateway (`oarepo-sensitive-c4gh-hsm`).
 
 | Module | Contents |
 |---|---|
