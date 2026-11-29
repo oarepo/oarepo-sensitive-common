@@ -49,6 +49,8 @@ RESOLUTION = "encres-resolution+jwt"  # repository -> ENCRES
 CONVERT_RESOLVE_REQUEST = "encres-convert-resolve+jwt"  # ENCRES -> repository (a password code)
 CONVERSION = "encres-conversion+jwt"  # repository -> ENCRES (the conversion it may start)
 CONVERT_RESULT = "encres-convert-result+jwt"  # ENCRES -> repository
+CONVERT_PARTS_REQUEST = "encres-convert-parts+jwt"  # ENCRES -> repository (the next part URLs)
+CONVERT_PARTS = "encres-convert-parts-answer+jwt"  # repository -> ENCRES (a batch of part URLs)
 
 # --- audit ids ----------------------------------------------------------------------
 # An audit id names one operation in the logs and audit records of all three parts. The
