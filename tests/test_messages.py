@@ -36,6 +36,8 @@ def test_types_are_distinct():
         messages.CONVERT_RESOLVE_REQUEST,
         messages.CONVERSION,
         messages.CONVERT_RESULT,
+        messages.CONVERT_PARTS_REQUEST,
+        messages.CONVERT_PARTS,
     ]
     assert len(set(types)) == len(types)
     assert all(t.endswith("+jwt") for t in types)
@@ -54,6 +56,8 @@ def test_types_are_distinct():
         (messages.CONVERT_RESOLVE_REQUEST, "encres-convert-resolve+jwt"),
         (messages.CONVERSION, "encres-conversion+jwt"),
         (messages.CONVERT_RESULT, "encres-convert-result+jwt"),
+        (messages.CONVERT_PARTS_REQUEST, "encres-convert-parts+jwt"),
+        (messages.CONVERT_PARTS, "encres-convert-parts-answer+jwt"),
         (messages.CHECK_AUDIT_PREFIX, "chk:"),
         (messages.DOWNLOAD_AUDIT_PREFIX, "dl:"),
         (messages.CONVERT_AUDIT_PREFIX, "cnv:"),
