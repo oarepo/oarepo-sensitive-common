@@ -5,6 +5,7 @@
 
 - [`jws`][oarepo_sensitive_common.jws]: signing and checking every signed token (EdDSA compact JWS);
 - [`messages`][oarepo_sensitive_common.messages]: the format the parts agree on (types, audit ids, grants);
+- [`zip`][oarepo_sensitive_common.zip]: the limits on an uploaded ZIP, the same at inspection and at conversion;
 - [`config`][oarepo_sensitive_common.config]: configuration helpers (TOML tables, identities, key files).
 
 The three parts are separate services: the repository (an Invenio extension)

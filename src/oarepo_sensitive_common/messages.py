@@ -46,6 +46,9 @@ CHECK_REQUEST = "encres-check+jwt"  # repository -> ENCRES
 CHECK_RESULT = "encres-check-result+jwt"  # ENCRES -> repository
 RESOLVE_REQUEST = "encres-resolve+jwt"  # ENCRES -> repository
 RESOLUTION = "encres-resolution+jwt"  # repository -> ENCRES
+CONVERT_RESOLVE_REQUEST = "encres-convert-resolve+jwt"  # ENCRES -> repository (a password code)
+CONVERSION = "encres-conversion+jwt"  # repository -> ENCRES (the conversion it may start)
+CONVERT_RESULT = "encres-convert-result+jwt"  # ENCRES -> repository
 
 # --- audit ids ----------------------------------------------------------------------
 # An audit id names one operation in the logs and audit records of all three parts. The
@@ -55,6 +58,7 @@ RESOLUTION = "encres-resolution+jwt"  # repository -> ENCRES
 AUDIT_ID_RE = re.compile(r"[A-Za-z0-9._:-]{1,64}")
 CHECK_AUDIT_PREFIX = "chk:"  # chk:<file id>, an integrity check
 DOWNLOAD_AUDIT_PREFIX = "dl:"  # dl:<ticket id>, a download
+CONVERT_AUDIT_PREFIX = "cnv:"  # cnv:<file id>, the conversion of an encrypted ZIP
 PUBLIC_KEY_AUDIT_ID = "encres:public-key"  # reading a key's public key (needs no grant)
 
 # --- downloads ------------------------------------------------------------------------

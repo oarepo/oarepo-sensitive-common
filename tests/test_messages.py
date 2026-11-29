@@ -33,9 +33,36 @@ def test_types_are_distinct():
         messages.CHECK_RESULT,
         messages.RESOLVE_REQUEST,
         messages.RESOLUTION,
+        messages.CONVERT_RESOLVE_REQUEST,
+        messages.CONVERSION,
+        messages.CONVERT_RESULT,
     ]
     assert len(set(types)) == len(types)
     assert all(t.endswith("+jwt") for t in types)
+
+
+@pytest.mark.parametrize(
+    ("constant", "value"),
+    [
+        # the typ of every signed token and the audit prefixes: part of the protocol between
+        # the parts, so a typo here breaks one side and a value test catches it
+        (messages.GRANT, "hsm-grant+jwt"),
+        (messages.CHECK_REQUEST, "encres-check+jwt"),
+        (messages.CHECK_RESULT, "encres-check-result+jwt"),
+        (messages.RESOLVE_REQUEST, "encres-resolve+jwt"),
+        (messages.RESOLUTION, "encres-resolution+jwt"),
+        (messages.CONVERT_RESOLVE_REQUEST, "encres-convert-resolve+jwt"),
+        (messages.CONVERSION, "encres-conversion+jwt"),
+        (messages.CONVERT_RESULT, "encres-convert-result+jwt"),
+        (messages.CHECK_AUDIT_PREFIX, "chk:"),
+        (messages.DOWNLOAD_AUDIT_PREFIX, "dl:"),
+        (messages.CONVERT_AUDIT_PREFIX, "cnv:"),
+        (messages.PUBLIC_KEY_AUDIT_ID, "encres:public-key"),
+    ],
+)
+def test_constants_are_the_protocol(constant, value):
+    """The parts are deployed separately; these strings are the format between them."""
+    assert constant == value
 
 
 def test_grant_round_trip():
@@ -90,7 +117,12 @@ def test_check_grant(claims, reason):
 
 @pytest.mark.parametrize(
     "audit_id",
-    [f"{messages.CHECK_AUDIT_PREFIX}f-1", f"{messages.DOWNLOAD_AUDIT_PREFIX}t-1", messages.PUBLIC_KEY_AUDIT_ID],
+    [
+        f"{messages.CHECK_AUDIT_PREFIX}f-1",
+        f"{messages.DOWNLOAD_AUDIT_PREFIX}t-1",
+        f"{messages.CONVERT_AUDIT_PREFIX}f-1",
+        messages.PUBLIC_KEY_AUDIT_ID,
+    ],
 )
 def test_audit_id_forms_match_the_rule(audit_id):
     assert messages.AUDIT_ID_RE.fullmatch(audit_id)
