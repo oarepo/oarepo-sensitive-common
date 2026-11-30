@@ -30,6 +30,7 @@ The values are the first guess, adjusted after real deposits.
 
 from __future__ import annotations
 
+import unicodedata
 from pathlib import PureWindowsPath
 from typing import TYPE_CHECKING
 
@@ -86,7 +87,47 @@ def name_problem(name: str) -> str | None:
         return "entry names must be relative and must not contain '..'"
     if PureWindowsPath(normalized).drive:
         return "entry names must not start with a drive letter"
+    if ":" in normalized:  # NTFS writes "a:b" to an alternate data stream of "a"
+        return "entry names must not contain ':'"
     return None
+
+
+class NameSet:
+    """The names of one ZIP so far, refusing one that would clash with another when unzipped.
+
+    On macOS and Windows, names that differ only in case or Unicode normalization
+    are the same file, so one would silently overwrite the other; and nowhere can a
+    file and a directory have the same path. The repository adds every entry at
+    inspection, the ENCRES every entry it writes.
+    """
+
+    def __init__(self) -> None:
+        """Start with no names."""
+        self._files: dict[str, str] = {}  # folded path -> the name as given
+        self._dirs: dict[str, str] = {}
+
+    def add(self, name: str, *, is_dir: bool) -> str | None:
+        """Add ``name``; return why it clashes with a name added before, or None."""
+        parts = [
+            unicodedata.normalize("NFC", part).casefold()
+            for part in name.replace("\\", "/").split("/")
+            if part not in {"", "."}
+        ]
+        for i in range(1, len(parts)):
+            prefix = "/".join(parts[:i])
+            if prefix in self._files:
+                return f"{name}: {self._files[prefix]} is a file, not a directory"
+            self._dirs.setdefault(prefix, name)
+        path = "/".join(parts)
+        if path in self._files:
+            return f"{name} and {self._files[path]} are the same name when unzipped (case doesn't count everywhere)"
+        if is_dir:
+            self._dirs.setdefault(path, name)
+        elif path in self._dirs:
+            return f"{name}: a directory of the same name is in the ZIP ({self._dirs[path]})"
+        else:
+            self._files[path] = name
+        return None
 
 
 # --- the conversion's output size -----------------------------------------------------
