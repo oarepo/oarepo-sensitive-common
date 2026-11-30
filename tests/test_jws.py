@@ -115,11 +115,11 @@ def test_size_cap_is_the_callers():
 
 
 def test_clock_allowance():
-    """30 s past exp is still accepted (clocks of the parts may differ); a little more is not."""
+    """LEEWAY s past exp is still accepted (clocks of the parts may differ); a little more is not."""
     now = int(time.time())
-    assert jws.verify(token({"iat": now - 100, "exp": now - 25}), TRUSTED, typ="t+jwt", audience="me")
+    assert jws.verify(token({"iat": now - 100, "exp": now - jws.LEEWAY + 1}), TRUSTED, typ="t+jwt", audience="me")
     with pytest.raises(jws.JWSError, match=r"^expired$"):
-        jws.verify(token({"iat": now - 100, "exp": now - 35}), TRUSTED, typ="t+jwt", audience="me")
+        jws.verify(token({"iat": now - 100, "exp": now - jws.LEEWAY - 2}), TRUSTED, typ="t+jwt", audience="me")
 
 
 def test_reasons_never_contain_the_token():

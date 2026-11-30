@@ -3,9 +3,8 @@
 
 """Configuration helpers: reading TOML tables, identities, key files.
 
-Key material is only ever in files, which a configuration names; it is never
-pasted into one. Ed25519 keys are PEM files, as ``openssl genpkey`` and
-``openssl pkey -pubout`` write them.
+Key material is always in files, referenced in configurastion.
+Ed25519 keys are PEM files, as ``openssl genpkey`` and ``openssl pkey -pubout`` write them.
 """
 
 from __future__ import annotations

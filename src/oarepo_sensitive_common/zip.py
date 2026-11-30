@@ -147,7 +147,15 @@ ZIP_END_BOUND = 98  # the ZIP64 end records and the end record
 
 
 def deflate_bound(size: int) -> int:
-    """Return zlib's ``compressBound``: the most deflate can make of ``size`` bytes."""
+    """Return zlib's ``compressBound``: the most deflate can make of ``size`` bytes.
+
+    Copied from zlib, where at its default settings deflate's output is at most
+    ``size`` plus about 0.03% plus 13 bytes. Each ``>> n`` is a cheap
+    ``size / 2**n``: ``>> 12`` adds ~0.024%, ``>> 14`` ~0.006% and ``>> 25``
+    ~0.000003% (one byte per 32 MiB); ``13`` is the fixed overhead. This is an
+    upper bound, not an exact size: the ZIP here uses raw deflate, without zlib's
+    wrapper, so the real output is a little smaller.
+    """
     return size + (size >> 12) + (size >> 14) + (size >> 25) + 13
 
 
