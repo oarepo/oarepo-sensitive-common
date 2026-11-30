@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 MAX_MESSAGE = 16 * 1024  # bytes; grants are capped lower (messages.MAX_GRANT)
-LEEWAY = 30  # seconds of clock difference between the parts allowed on exp, iat and nbf
+LEEWAY = 5  # seconds of clock difference between the parts allowed on exp, iat and nbf
 MAX_LIFETIME = 600  # seconds from iat to exp; grants are ~5 min, messages ~1 min
 HEADER_FIELDS = frozenset({"alg", "kid", "typ"})
 COMPACT_RE = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")

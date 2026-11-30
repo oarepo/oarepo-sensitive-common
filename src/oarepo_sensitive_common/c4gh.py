@@ -17,7 +17,11 @@ PREAMBLE = 16
 """Bytes before the first header packet: the magic (8), the version (4) and the packet count (4)."""
 
 PACKET_TYPE_DATA_ENCRYPTION_PARAMETERS = 0
+"""Header type: encryption parameters."""
+
 PACKET_TYPE_EDIT_LIST = 1
+"""Header type: edit list."""
+
 CHACHA20_POLY1305 = 0
 """The only encryption method, of the header packet's data key and of every data block."""
 
