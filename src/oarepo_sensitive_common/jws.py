@@ -17,8 +17,10 @@ PyJWT does the encoding, the signature, ``alg``, ``aud`` (exact match),
   be passed off as another;
 - the key chosen by ``kid`` from a fixed set of trusted keys (two during a
   rotation), never from anything the token says about where to find a key;
-- ``exp`` and ``aud`` required, ``aud`` a single string equal to the receiver's
-  identity, and 30 s allowance for clock differences between the parts.
+- ``exp``, ``iat`` and ``aud`` required, ``aud`` a single string equal to the
+  receiver's identity, and 30 s allowance for clock differences between the parts;
+- a lifetime (``exp - iat``) of at most ``MAX_LIFETIME``, so a mis-set TTL or a
+  bug in a sender can't make a token that is good for days.
 
 A refusal raises [`JWSError`][oarepo_sensitive_common.jws.JWSError]. Its message is one of a fixed set of short
 reasons, safe to log: it never contains the token.
@@ -38,6 +40,7 @@ if TYPE_CHECKING:
 
 MAX_MESSAGE = 16 * 1024  # bytes; grants are capped lower (messages.MAX_GRANT)
 LEEWAY = 30  # seconds of clock difference between the parts allowed on exp, iat and nbf
+MAX_LIFETIME = 600  # seconds from iat to exp; grants are ~5 min, messages ~1 min
 HEADER_FIELDS = frozenset({"alg", "kid", "typ"})
 COMPACT_RE = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 
@@ -60,6 +63,8 @@ def sign(key: Ed25519PrivateKey, kid: str, claims: Mapping[str, Any], typ: str) 
     """Return a compact JWS of ``claims``, with ``kid`` and ``typ`` in its header."""
     if not typ:
         raise ValueError("every signed token has a typ")
+    if not _lifetime_ok(claims):
+        raise ValueError(f"every signed token has an iat and an exp at most {MAX_LIFETIME} s after it")
     return jwt.encode(dict(claims), key, algorithm="EdDSA", headers={"kid": kid, "typ": typ})
 
 
@@ -117,9 +122,19 @@ def verify_kid(
             algorithms=["EdDSA"],
             audience=audience,
             leeway=LEEWAY,
-            options={"require": ["exp", "aud"], "strict_aud": True},
+            options={"require": ["exp", "iat", "aud"], "strict_aud": True},
         )
+        if not _lifetime_ok(claims):
+            raise JWSError("lifetime too long")
     except jwt.PyJWTError as e:
         reason = next(r for cls, r in _REASONS if isinstance(e, cls))
         raise JWSError(reason) from None
     return claims, kid
+
+
+def _lifetime_ok(claims: Mapping[str, Any]) -> bool:
+    """Return whether ``claims`` have an integer ``iat`` and ``exp`` at most ``MAX_LIFETIME`` apart."""
+    iat, exp = claims.get("iat"), claims.get("exp")
+    if not all(isinstance(v, int) and not isinstance(v, bool) for v in (iat, exp)):
+        return False
+    return exp - iat <= MAX_LIFETIME  # ty: ignore[unsupported-operator] a negative one is merely expired

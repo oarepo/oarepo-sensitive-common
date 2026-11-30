@@ -8,12 +8,12 @@ format, and the numbers of a format both count in — lives here, once.
 
 | Module | Contents |
 |---|---|
-| `jws` | `sign()`, `verify()` and `verify_kid()`: every signed token, EdDSA compact JWS on PyJWT, with the shared rules (size cap, header fields, `typ`, `kid`, `aud`, `exp`, clock allowance) and fixed, loggable refusal reasons |
-| `messages` | the format between the parts: message types (`typ`), audit ids, key-use grants (`grant_claims()`, `check_grant()`), requests and their answers (`sign_request()`, `verify_request()`, `sign_answer()`, `verify_answer()`: `iss`, `aud`, `jti` / `req`), single-use codes (`new_download_code()`, `DOWNLOAD_CODE_RE`) and speculative requests (`is_speculative()`), the Crypt4GH header limits (`C4GH_MAX_*`), `parts_digest()` for a conversion's result, and `is_low_order()` for X25519 points |
-| `zip` | what both sides of a ZIP conversion must agree on: the limits (entries, uncompressed size, ratio, central directory, ZipCrypto size: `ZIP_MAX_*`, `ZIP_ZIPCRYPTO_MAX`), the format's flags and methods (`ENCRYPTED_FLAG`, `UTF8_FLAG`, `AES_METHOD`, `CONVERTIBLE_METHODS`, `UNIX_SYSTEM`), the name rules the converted ZIP must satisfy (`name_problem()`), and the conversion's output size bound (`deflate_bound()`, `conversion_size_bound()`) |
+| `jws` | `sign()`, `verify()` and `verify_kid()`: every signed token, EdDSA compact JWS on PyJWT, with the shared rules (size cap, header fields, `typ`, `kid`, `aud`, `exp`, `iat`, a lifetime of at most `MAX_LIFETIME`, clock allowance) and fixed, loggable refusal reasons |
+| `messages` | the format between the parts: message types (`typ`), audit ids, key-use grants (`grant_claims()`, `check_grant()`), requests and their answers (`sign_request()`, `verify_request()`, `sign_answer()`, `verify_answer()`: `iss`, `aud`, `jti` / `req`), single-use codes with their expiry and MAC (`new_code()`, `check_code()`, `CODE_RE`, the kinds `DOWNLOAD_CODE` and `PASSWORD_CODE`) and speculative requests (`is_speculative()`), the Crypt4GH header limits (`C4GH_MAX_*`), `parts_digest()` for a conversion's result, and `is_low_order()` for X25519 points |
+| `zip` | what both sides of a ZIP conversion must agree on: the limits (entries, uncompressed size, ratio, central directory, ZipCrypto size: `ZIP_MAX_*`, `ZIP_ZIPCRYPTO_MAX`), the format's flags and methods (`ENCRYPTED_FLAG`, `UTF8_FLAG`, `AES_METHOD`, `CONVERTIBLE_METHODS`, `UNIX_SYSTEM`), the name rules the converted ZIP must satisfy (`name_problem()`, `NameSet`), and the conversion's output size bound (`deflate_bound()`, `conversion_size_bound()`) |
 | `c4gh` | the Crypt4GH container's fixed sizes both sides count in: `MAGIC`, `VERSION`, `PREAMBLE`, `SEGMENT`, `NONCE`, `MAC`, `KEY` |
 | `http` | `NoRedirect`: outgoing HTTP that never follows a redirect (a 3xx is an error, not a request elsewhere) |
-| `config` | `Table` (one TOML table, unknown settings refused, errors naming the setting), `check_issuer_audience()`, `KEY_ID_RE`, Ed25519 PEM key files |
+| `config` | `Table` (one TOML table, unknown settings refused, errors naming the setting), `check_issuer_audience()`, `KEY_ID_RE`, Ed25519 PEM key files, shared secrets (`secret_file()`) |
 
 Dependencies: `cryptography` and `PyJWT` only, so the HSM gateway stays minimal.
 

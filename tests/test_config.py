@@ -25,6 +25,7 @@ from oarepo_sensitive_common.config import (
     check_issuer_audience,
     ed25519_private_file,
     ed25519_public_file,
+    secret_file,
 )
 
 # --- Table ---------------------------------------------------------------------------
@@ -205,3 +206,15 @@ def test_wrong_private_key_files(tmp_path):
         ed25519_private_file(write(tmp_path / "b", x25519), "s.k")
     with pytest.raises(ConfigError, match="is not a PEM private key"):
         ed25519_private_file(write(tmp_path / "c", public), "s.k")
+
+
+def test_secret_file(tmp_path):
+    good = tmp_path / "code.key"
+    good.write_text("ab" * 32 + "\n")
+    assert secret_file(good, "x") == b"ab" * 32  # the newline isn't part of the key
+    short = tmp_path / "short.key"
+    short.write_text("too short\n")
+    with pytest.raises(ConfigError, match="at least 32 bytes"):
+        secret_file(short, "x")
+    with pytest.raises(ConfigError, match="can't read"):
+        secret_file(tmp_path / "missing", "x")

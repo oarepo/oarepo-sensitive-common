@@ -32,7 +32,9 @@ are updated to it together. An incompatible change is a new major version.
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import hmac
 import re
 import secrets
 import time
@@ -82,10 +84,24 @@ PUBLIC_KEY_AUDIT_ID = "encres:public-key"  # reading a key's public key (needs n
 #
 # A password code, which starts a ZIP conversion, has the same shape and the same
 # rules: the repository issues it for one file and one user, the browser carries it
-# to the ENCRES (``/p/<code>``), and the ENCRES resolves it with the repository. Both
-# kinds are 256 random bits, so ``DOWNLOAD_CODE_RE`` matches either.
+# to the ENCRES (``/p/<code>``), and the ENCRES resolves it with the repository.
+#
+# Every code carries its expiry and a MAC under a key the repository and the ENCRES
+# share (CODE_KEY_MIN bytes or more, in a file):
+#
+#     base64url( exp (4, big-endian) || random (32) || HMAC-SHA256(key, kind || exp || random)[:16] )
+#
+# so the ENCRES refuses a made-up, altered or expired code itself, without asking the
+# repository (an anonymous flood of random codes never reaches it). The MAC is a filter,
+# not the authorization: the repository's ticket still decides, once. ``kind`` keeps a
+# download code from passing as a password code and back.
 
-DOWNLOAD_CODE_RE = re.compile(r"[A-Za-z0-9_-]{43}")  # 32 random bytes, base64url without padding
+DOWNLOAD_CODE = "dl"  # the kind of a download code (/d/)
+PASSWORD_CODE = "pw"  # noqa: S105 - the kind of a password code (/p/), not a password
+CODE_RE = re.compile(r"[A-Za-z0-9_-]{70}")  # 52 bytes, base64url without padding
+CODE_KEY_MIN = 32  # bytes of a code key
+_CODE_RANDOM = 32
+_CODE_TAG = 16
 
 # (header, word): a request is speculative if the header contains the word
 SPECULATIVE_HEADERS = (
@@ -96,15 +112,40 @@ SPECULATIVE_HEADERS = (
 )
 
 
-def new_download_code() -> str:
-    """Return a new single-use code (a download's, or a ZIP conversion's password code).
+def _code_tag(key: bytes, kind: str, body: bytes) -> bytes:
+    return hmac.new(key, kind.encode() + body, hashlib.sha256).digest()[:_CODE_TAG]
 
-    256 random bits in 43 base64url characters, matched by ``DOWNLOAD_CODE_RE``.
+
+def new_code(key: bytes, kind: str, ttl: int, now: int | None = None) -> str:
+    """Return a new single-use code of ``kind``, valid for ``ttl`` seconds, MAC'd with ``key``.
+
+    256 random bits, the expiry and the MAC in 70 base64url characters (``CODE_RE``).
     The code is a bearer token: whoever has it can use it once, so it is never
     logged, and only a hash of it (or a value encrypted under a key derived from
     it) is stored.
     """
-    return secrets.token_urlsafe(32)
+    if len(key) < CODE_KEY_MIN:
+        raise ValueError(f"a code key has at least {CODE_KEY_MIN} bytes")
+    exp = (int(time.time()) if now is None else now) + ttl
+    body = exp.to_bytes(4, "big") + secrets.token_bytes(_CODE_RANDOM)
+    return base64.urlsafe_b64encode(body + _code_tag(key, kind, body)).rstrip(b"=").decode()
+
+
+def check_code(code: object, keys: Iterable[bytes], kind: str, now: int | None = None) -> bool:
+    """Return whether ``code`` is a code of ``kind`` made with one of ``keys`` (two during a rotation), not expired.
+
+    ``True`` only means the repository made it: whether it is still unused is the
+    repository's to say. Allows ``jws.LEEWAY`` of clock difference.
+    """
+    if not isinstance(code, str) or not CODE_RE.fullmatch(code):
+        return False
+    raw = base64.urlsafe_b64decode(code + "==")
+    if base64.urlsafe_b64encode(raw).rstrip(b"=").decode() != code:  # one spelling only
+        return False
+    body, tag = raw[:-_CODE_TAG], raw[-_CODE_TAG:]
+    if int.from_bytes(body[:4], "big") + jws.LEEWAY < (int(time.time()) if now is None else now):
+        return False
+    return any(hmac.compare_digest(_code_tag(key, kind, body), tag) for key in keys)
 
 
 def is_speculative(get_header: Callable[[str], str | None]) -> bool:

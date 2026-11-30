@@ -222,3 +222,15 @@ def ed25519_private_file(path: str | Path, what: str) -> Ed25519PrivateKey:
     if not isinstance(key, Ed25519PrivateKey):
         raise ConfigError(f"{what}: {path} is not an Ed25519 private key")
     return key
+
+
+def secret_file(path: str | Path, what: str) -> bytes:
+    """Return a shared secret (e.g. the code key, ``openssl rand -hex 32``): the file's bytes, whitespace stripped.
+
+    At least 32 bytes; anything shorter is refused, so an empty or truncated file
+    never becomes a key.
+    """
+    secret = read_file(path, what).strip()
+    if len(secret) < 32:  # noqa: PLR2004 - messages.CODE_KEY_MIN; config must not import messages' crypto
+        raise ConfigError(f"{what}: {path} must hold at least 32 bytes of secret")
+    return secret

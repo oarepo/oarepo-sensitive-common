@@ -25,11 +25,11 @@ def _b64(data: bytes) -> str:
 
 def token(claims=None, kid="k1", typ="t+jwt", key=KEY, header=None):
     # The signed test tokens in @pytest.mark.parametrize are created once, when
-    # pytest loads this file, not when each test runs. A run can take minutes,
-    # so they expire an hour later, not after a minute.
-    claims = {"aud": "me", "exp": int(time.time()) + 3600, **(claims or {})}
-    if header is None:
-        return jws.sign(key, kid, claims, typ=typ)
+    # pytest loads this file, not when each test runs: they live as long as allowed.
+    # Signed by hand, so that verify sees claims sign would refuse to make.
+    now = int(time.time())
+    claims = {"aud": "me", "iat": now, "exp": now + jws.MAX_LIFETIME, **(claims or {})}
+    header = {"alg": "EdDSA", "kid": kid, "typ": typ} if header is None else header
     signing_input = f"{_b64(json.dumps(header).encode())}.{_b64(json.dumps(claims).encode())}"
     return f"{signing_input}.{_b64(key.sign(signing_input.encode()))}"
 
@@ -71,6 +71,8 @@ def test_every_token_has_a_typ():
         (token({"iat": int(time.time()) + 3600}), "not yet valid"),
         (token({"nbf": int(time.time()) + 3600}), "not yet valid"),
         (token({"exp": int(time.time()) - 31}), "expired"),
+        (token({"iat": None}), "missing claim"),
+        (token({"iat": int(time.time()) - 1, "exp": int(time.time()) + jws.MAX_LIFETIME}), "lifetime too long"),
     ],
 )
 def test_refused(tok, reason):
@@ -80,15 +82,26 @@ def test_refused(tok, reason):
 
 
 def test_missing_audience_is_refused():
-    claims = {"exp": int(time.time()) + 3600}
+    now = int(time.time())
+    claims = {"iat": now, "exp": now + 60}
     with pytest.raises(jws.JWSError, match=r"^missing claim$"):
         jws.verify(jws.sign(KEY, "k1", claims, typ="t+jwt"), TRUSTED, typ="t+jwt", audience="me")
+
+
+@pytest.mark.parametrize(
+    "claims",
+    [{"exp": 2**40}, {"iat": 0, "exp": jws.MAX_LIFETIME + 1}, {"iat": 0.5, "exp": 60}],
+)
+def test_sign_refuses_long_lived_tokens(claims):
+    """A mis-set TTL fails where it is made, not only at the receiver."""
+    with pytest.raises(ValueError, match="iat"):
+        jws.sign(KEY, "k1", {"aud": "me", **claims}, typ="t+jwt")
 
 
 def test_tampered_claims_are_refused():
     """Changing a claim breaks the signature."""
     header, _claims, sig = token({"x": 1}).split(".")
-    forged = _b64(json.dumps({"aud": "me", "exp": 2**40, "x": 2}).encode())
+    forged = _b64(json.dumps({"aud": "me", "iat": int(time.time()), "exp": 2**40, "x": 2}).encode())
     with pytest.raises(jws.JWSError, match=r"^bad signature$"):
         jws.verify(f"{header}.{forged}.{sig}", TRUSTED, typ="t+jwt", audience="me")
 
@@ -104,9 +117,9 @@ def test_size_cap_is_the_callers():
 def test_clock_allowance():
     """30 s past exp is still accepted (clocks of the parts may differ); a little more is not."""
     now = int(time.time())
-    assert jws.verify(token({"exp": now - 25}), TRUSTED, typ="t+jwt", audience="me")
+    assert jws.verify(token({"iat": now - 100, "exp": now - 25}), TRUSTED, typ="t+jwt", audience="me")
     with pytest.raises(jws.JWSError, match=r"^expired$"):
-        jws.verify(token({"exp": now - 35}), TRUSTED, typ="t+jwt", audience="me")
+        jws.verify(token({"iat": now - 100, "exp": now - 35}), TRUSTED, typ="t+jwt", audience="me")
 
 
 def test_reasons_never_contain_the_token():

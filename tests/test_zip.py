@@ -13,6 +13,7 @@ from oarepo_sensitive_common.zip import (
     ZIP_MAX_RATIO,
     ZIP_MAX_TOTAL_UNCOMPRESSED,
     ZIP_ZIPCRYPTO_MAX,
+    NameSet,
     conversion_size_bound,
     deflate_bound,
     name_problem,
@@ -48,6 +49,7 @@ def test_safe_names_are_accepted(name):
         ("dir/../../x", "must not contain '..'"),
         ("C:\\x", "drive letter"),
         ("\\\\server\\share\\x", "must be relative"),
+        ("a.txt:hidden", "':'"),
     ],
 )
 def test_unsafe_names_are_refused(name, reason):
@@ -70,3 +72,29 @@ def test_the_size_bound_covers_deflate_at_its_worst():
     bound = conversion_size_bound(sizes, directory)
     assert bound > sum(deflate_bound(size) for size in sizes) + 2 * directory
     assert deflate_bound(0) == 13  # zlib's compressBound of nothing: a valid, tiny bound
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        [("A.txt", False), ("a.txt", False)],  # case
+        [("d/x", False), ("D/X", False)],
+        [("caf\u00e9", False), ("cafe\u0301", False)],  # NFC and NFD
+        [("a", False), ("a/b", False)],  # a file, then a directory of the same path
+        [("a/b", False), ("a", False)],
+        [("a/", True), ("A", False)],
+        [("a", False), ("a/", True)],
+        [("a\\b", False), ("a/b", False)],
+    ],
+)
+def test_clashing_names_are_refused(entries):
+    names = NameSet()
+    *first, (last, is_dir) = entries
+    assert all(names.add(name, is_dir=d) is None for name, d in first)
+    assert names.add(last, is_dir=is_dir)
+
+
+def test_distinct_names_are_accepted():
+    names = NameSet()
+    for name, is_dir in [("a/", True), ("A/", True), ("a/b.txt", False), ("a/c.txt", False), ("ab", False)]:
+        assert names.add(name, is_dir=is_dir) is None

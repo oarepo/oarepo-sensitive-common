@@ -206,7 +206,9 @@ def test_request_refusals():
     with pytest.raises(jws.JWSError, match=r"^wrong issuer$"):
         messages.verify_request(token, TRUST_REPO, typ=messages.CHECK_REQUEST, issuer=ENCRES, audience=ENCRES)
     now = int(time.time())
-    no_jti = jws.sign(REPO_KEY, "repo-1", {"iss": REPO, "aud": ENCRES, "exp": now + 60}, typ=messages.CHECK_REQUEST)
+    no_jti = jws.sign(
+        REPO_KEY, "repo-1", {"iss": REPO, "aud": ENCRES, "iat": now, "exp": now + 60}, typ=messages.CHECK_REQUEST
+    )
     with pytest.raises(jws.JWSError, match=r"^missing claim$"):
         messages.verify_request(no_jti, TRUST_REPO, typ=messages.CHECK_REQUEST, issuer=REPO, audience=ENCRES)
     with pytest.raises(jws.JWSError, match=r"^wrong type$"):  # jws.verify's checks come first
@@ -229,12 +231,37 @@ def test_answer_refusals():
 # --- downloads -----------------------------------------------------------------------
 
 
-def test_download_codes():
-    codes = {messages.new_download_code() for _ in range(100)}
+KEY = b"k" * 32
+OLD_KEY = b"o" * 32
+
+
+def test_codes():
+    codes = {messages.new_code(KEY, messages.DOWNLOAD_CODE, 60) for _ in range(100)}
     assert len(codes) == 100
-    assert all(messages.DOWNLOAD_CODE_RE.fullmatch(c) for c in codes)
-    assert not messages.DOWNLOAD_CODE_RE.fullmatch("A" * 42)
-    assert not messages.DOWNLOAD_CODE_RE.fullmatch("A" * 42 + "=")
+    assert all(messages.CODE_RE.fullmatch(c) for c in codes)
+    assert all(messages.check_code(c, [KEY], messages.DOWNLOAD_CODE) for c in codes)
+
+
+def test_code_refused():
+    code = messages.new_code(KEY, messages.DOWNLOAD_CODE, 60, now=1000)
+    check = messages.check_code
+    assert check(code, [KEY], messages.DOWNLOAD_CODE, now=1000)
+    assert not check(code, [KEY], messages.PASSWORD_CODE, now=1000)  # the other kind
+    assert not check(code, [OLD_KEY], messages.DOWNLOAD_CODE, now=1000)  # another key
+    assert check(code, [OLD_KEY, KEY], messages.DOWNLOAD_CODE, now=1000)  # a rotation
+    assert check(code, [KEY], messages.DOWNLOAD_CODE, now=1060 + jws.LEEWAY)
+    assert not check(code, [KEY], messages.DOWNLOAD_CODE, now=1061 + jws.LEEWAY)  # expired
+    tampered = code[:10] + ("A" if code[10] != "A" else "B") + code[11:]
+    for bad in (tampered, code[:-1], code + "A", "A" * 70, "A" * 43, None, 42):
+        assert not check(bad, [KEY], messages.DOWNLOAD_CODE, now=1000)
+    # the last character carries 2 unused bits: another spelling of the same bytes is refused
+    other = code[:-1] + ("B" if code[-1] == "A" else chr(ord(code[-1]) + 1))
+    assert not check(other, [KEY], messages.DOWNLOAD_CODE, now=1000)
+
+
+def test_code_key_too_short():
+    with pytest.raises(ValueError, match="32 bytes"):
+        messages.new_code(b"short", messages.DOWNLOAD_CODE, 60)
 
 
 @pytest.mark.parametrize(
