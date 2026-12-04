@@ -9,13 +9,13 @@ import pytest
 
 from oarepo_sensitive_common import levels
 
-CAPABILITIES = (levels.ZIP_AES_IN, levels.ZIP_CRYPTO_IN, levels.SESSION_KEY_OUT, levels.PLAIN_IN, levels.PLAIN_OUT)
+CAPABILITIES = (levels.ZIP_AES_IN, levels.ZIP_CRYPTO_IN, levels.ZIP_OUT, levels.PLAIN_IN, levels.PLAIN_OUT)
 
 ALLOWED = {
     "ultra_secure": set(),
-    "secure": {levels.ZIP_AES_IN, levels.SESSION_KEY_OUT},
-    "medium": {levels.ZIP_AES_IN, levels.ZIP_CRYPTO_IN, levels.SESSION_KEY_OUT},
-    "low": {levels.ZIP_AES_IN, levels.ZIP_CRYPTO_IN, levels.SESSION_KEY_OUT, levels.PLAIN_IN},
+    "secure": {levels.ZIP_AES_IN, levels.ZIP_OUT},
+    "medium": {levels.ZIP_AES_IN, levels.ZIP_CRYPTO_IN, levels.ZIP_OUT},
+    "low": {levels.ZIP_AES_IN, levels.ZIP_CRYPTO_IN, levels.ZIP_OUT, levels.PLAIN_IN},
     "ultra_low": set(CAPABILITIES),
 }
 
