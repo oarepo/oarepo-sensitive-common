@@ -10,7 +10,8 @@
   rules, the output's size bound);
 - [`c4gh`][oarepo_sensitive_common.c4gh]: the Crypt4GH container's fixed sizes, which both sides count in;
 - [`http`][oarepo_sensitive_common.http]: outgoing HTTP that never follows a redirect;
-- [`config`][oarepo_sensitive_common.config]: configuration helpers (TOML tables, identities, key files).
+- [`config`][oarepo_sensitive_common.config]: configuration helpers (TOML tables, identities, key files);
+- [`levels`][oarepo_sensitive_common.levels]: the security levels and what each one lets in and out.
 
 The three parts are separate services: the repository (an Invenio extension)
 keeps the files and decides who may read them; the ENCRES re-encrypts the

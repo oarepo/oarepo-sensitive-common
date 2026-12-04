@@ -1,6 +1,6 @@
 [project]
 name = "oarepo-sensitive-common"
-version = "0.7.0"
+version = "0.8.0"
 description = "What the sensitive-data parts must do the same way: signed tokens, the message format, the rules of a ZIP conversion, Crypt4GH sizes, and configuration helpers"
 readme = "README.md"
 license = "MIT"
@@ -35,3 +35,15 @@ packages = ["src/oarepo_sensitive_common"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# the same pre-release mode as the ENCRES and the repository, whose image builds
+# need it recorded in their locks; set here so a plain `uv lock` keeps it
+[tool.uv]
+prerelease = "allow"
+
+# CESNET builds of oarepo, oarepo-app and Invenio packages, which oarepo pins
+# (e.g. citeproc-py-styles). An extra index: PyPI stays the default, but uv
+# takes a package found here only from here.
+[[tool.uv.index]]
+name = "cesnet"
+url = "https://gitlab.cesnet.cz/api/v4/projects/1408/packages/pypi/simple"
