@@ -36,10 +36,12 @@ packages = ["src/oarepo_sensitive_common"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
-# the same pre-release mode as the ENCRES and the repository, whose image builds
-# need it recorded in their locks; set here so a plain `uv lock` keeps it
+# pre-releases only where a package has no stable release (the oarepo-ci extra's
+# OARepo stack). Not "allow": ./run.sh installs its tools with uv from this
+# directory, which reads this setting, and "allow" pulls mkdocs 2.0 pre-releases
+# that break the docs build.
 [tool.uv]
-prerelease = "allow"
+prerelease = "if-necessary"
 
 # CESNET builds of oarepo, oarepo-app and Invenio packages, which oarepo pins
 # (e.g. citeproc-py-styles). An extra index: PyPI stays the default, but uv
