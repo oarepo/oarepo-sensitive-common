@@ -46,6 +46,6 @@ prerelease = "if-necessary"
 # CESNET builds of oarepo, oarepo-app and Invenio packages, which oarepo pins
 # (e.g. citeproc-py-styles). An extra index: PyPI stays the default, but uv
 # takes a package found here only from here.
-[[tool.uv.index]]
-name = "cesnet"
-url = "https://gitlab.cesnet.cz/api/v4/projects/1408/packages/pypi/simple"
+# [[tool.uv.index]]
+# name = "cesnet"
+# url = "https://gitlab.cesnet.cz/api/v4/projects/1408/packages/pypi/simple"
