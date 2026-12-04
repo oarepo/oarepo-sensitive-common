@@ -264,6 +264,14 @@ def test_code_key_too_short():
         messages.new_code(b"short", messages.DOWNLOAD_CODE, 60)
 
 
+@pytest.mark.parametrize("kind", [messages.DOWNLOAD_CODE, messages.PASSWORD_CODE, messages.ZIP_DOWNLOAD_CODE])
+def test_each_code_kind_is_its_own(kind):
+    """A code of one kind never passes as another: a /d/ code can't be redeemed at /z/ or /p/."""
+    code = messages.new_code(KEY, kind, 60, now=1000)
+    for other in (messages.DOWNLOAD_CODE, messages.PASSWORD_CODE, messages.ZIP_DOWNLOAD_CODE):
+        assert messages.check_code(code, [KEY], other, now=1000) is (other == kind)
+
+
 @pytest.mark.parametrize(
     ("headers", "speculative"),
     [
