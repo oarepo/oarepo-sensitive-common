@@ -99,6 +99,7 @@ PUBLIC_KEY_AUDIT_ID = "encres:public-key"  # reading a key's public key (needs n
 DOWNLOAD_CODE = "dl"  # the kind of a download code (/d/)
 PASSWORD_CODE = "pw"  # noqa: S105 - the kind of a password code (/p/), not a password
 ZIP_DOWNLOAD_CODE = "zp"  # the kind of a ZIP download code (/z/): a password and the decrypted ZIP
+PLAIN_DOWNLOAD_CODE = "pl"  # the kind of a plaintext download code (/f/): the decrypted file, no password
 CODE_RE = re.compile(r"[A-Za-z0-9_-]{70}")  # 52 bytes, base64url without padding
 CODE_KEY_MIN = 32  # bytes of a code key
 _CODE_RANDOM = 32
