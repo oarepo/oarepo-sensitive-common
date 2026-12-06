@@ -1,6 +1,6 @@
 [project]
 name = "oarepo-sensitive-common"
-version = "0.10.0"
+version = "0.11.0"
 description = "What the sensitive-data parts must do the same way: signed tokens, the message format, the rules of a ZIP conversion, Crypt4GH sizes, and configuration helpers"
 readme = "README.md"
 license = "MIT"

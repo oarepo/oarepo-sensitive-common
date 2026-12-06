@@ -9,13 +9,12 @@ import pytest
 
 from oarepo_sensitive_common import levels
 
-CAPABILITIES = (levels.ZIP_AES_IN, levels.ZIP_CRYPTO_IN, levels.ZIP_OUT, levels.PLAIN_IN, levels.PLAIN_OUT)
+CAPABILITIES = (levels.ZIP_AES_IN, levels.ZIP_CRYPTO_IN, levels.ZIP_OUT, levels.PLAIN_OUT)
 
 ALLOWED = {
     "ultra_secure": set(),
     "secure": {levels.ZIP_AES_IN, levels.ZIP_OUT},
     "medium": {levels.ZIP_AES_IN, levels.ZIP_CRYPTO_IN, levels.ZIP_OUT},
-    "low": {levels.ZIP_AES_IN, levels.ZIP_CRYPTO_IN, levels.ZIP_OUT, levels.PLAIN_IN},
     "ultra_low": set(CAPABILITIES),
 }
 
@@ -40,7 +39,7 @@ def test_stricter_every_pair(a, b):
     assert levels.stricter(a, b) == expected == levels.stricter(b, a)
 
 
-@pytest.mark.parametrize("value", ["ultra", "", 1, None])
+@pytest.mark.parametrize("value", ["ultra", "low", "", 1, None])
 def test_check_level_refuses_unknown_values(value):
     with pytest.raises(ValueError, match="must be one of"):
         levels.check_level(value)
@@ -57,7 +56,6 @@ def test_check_level_accepts_every_level(level):
         ("ultra_secure", ("c4gh",)),
         ("secure", ("c4gh", "zip")),
         ("medium", ("c4gh", "zip")),
-        ("low", ("c4gh", "zip")),
         ("ultra_low", ("c4gh", "zip")),
     ],
 )
