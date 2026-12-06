@@ -5,20 +5,18 @@
 
 from __future__ import annotations
 
-LEVELS = ("ultra_secure", "secure", "medium", "low", "ultra_low")  # strictest first
+LEVELS = ("ultra_secure", "secure", "medium", "ultra_low")  # strictest first
 DEFAULT = LEVELS[0]
 
 ZIP_AES_IN = "zip_aes_in"  # AES-encrypted ZIP uploads, converted to Crypt4GH
 ZIP_CRYPTO_IN = "zip_crypto_in"  # ZipCrypto (legacy) ZIP uploads, converted to Crypt4GH
 ZIP_OUT = "zip_out"  # downloads as an AES-256 ZIP with a generated password, written by the ENCRES
-PLAIN_IN = "plain_in"  # server-side plaintext uploads (fallback, not planned)
 PLAIN_OUT = "plain_out"  # plaintext downloads, decrypted by the ENCRES
 
 _ADDED = {  # what each level adds to the stricter ones
     "ultra_secure": frozenset(),
     "secure": frozenset({ZIP_AES_IN, ZIP_OUT}),
     "medium": frozenset({ZIP_CRYPTO_IN}),
-    "low": frozenset({PLAIN_IN}),
     "ultra_low": frozenset({PLAIN_OUT}),
 }
 
